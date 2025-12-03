@@ -1,0 +1,4 @@
+
+$include ../../input/phenotype_common.txt
+$setGlobal max_allowed_mito_proteome_allo_fraction 1
+v.up('RXN-EX_4abz_e_REV-SPONT') = 0;

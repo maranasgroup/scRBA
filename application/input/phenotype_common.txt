@@ -1,84 +1,140 @@
 * Parameters define in this file will overwrite ones define in GAMS runRBA.gms file
-* Select appropriate biomass reaction (different in GAM value)
-v.fx('BIOSYN-BIODILAERO') = %mu% * %nscale%;
+* check runRBA_GAMS_settings.txt for additional settings (e.g., file paths)
 
-* NGAM
-v.fx('RXN-ATPM_c_FWD-SPONT') = 1 * %nscale%;
+* included in model-version-settings:
+* NGAM (N-lim and C-lim chemostats using glucose)
+* max_allowed_mito_proteome_allo_fraction
+* nonmodeled_proteome_allocation
+$setGlobal gms_path ../../input/GAMS_model_application/
+*$include %gms_path%model-version-settings.txt
+$include ../../../pycore/binary_search/model-version-settings.txt
 
-* Carbohydrate, RNA, and protein fraction constraints
-* C-lim protein fraction
-v.fx('BIOSYN-PROTTOBIO') = %mu% * (36.94 + 34.22*%mu%) / 100 * %nscale%;
-*** N-lim protein fraction
-*** v.fx('BIOSYN-PROTTOBIO') = %mu% * (10.57 + 108.56*%mu%) / 100 * %nscale%;
+* file with settings updated by build_model scripts, to help with managing multiple GSM models
 
-* RNA fraction for both C-lim and N-lim
-v.fx('BIOSYN-RNATOBIO') = %mu% * (3.79 + 13.88*%mu%) / 100 * %nscale%;
+$setGlobal kribonuc (6.6+7.6)*3600
+$setGlobal kribomito (6.6+5.6)*3600
 
-* Carbohydrate are automatically constrained based on set values for protein and RNA
-* Lipid and other macro groups are constant and embedded in the model stoichiometry already
+* extra dummy protein for 0.3% of proteome not identified in measurements
+*Equation dummyUnidentified; dummyUnidentified.. v('PROSYN-PROTDUMMYUNIDENTIFIED') =e= 0.003 * v('BIOSYN-PROTTOBIO');
 
 * Substrate and oxygenation
-v.up('RXN-EX_glc__D_e_REV-SPONT') = %vglc% * %nscale%;
 v.fx('RXN-EX_glc__D_e_FWD-SPONT') = 0 * %nscale%;
-
-v.up('RXN-EX_o2_e_REV-SPONT') = 1e3 * %nscale%;
+* MFA o2 uptake (mu=0.38) = ~15; o2 uptake at glc uptake of 10, maximizing growth (mu=0.8 for GSM model) = ~26
+*v.up('RXN-EX_o2_e_REV-SPONT') = (15.9684414) * %nscale%;
+v.up('RXN-EX_o2_e_REV-SPONT') = (26.25403530509562) * %nscale%;
 v.fx('RXN-EX_o2_e_FWD-SPONT') = 0 * %nscale%;
 
 * Turn off forming incomplete functional enzyme (to prevent cheap incomplete complex from being formed)
-$include ../../input/incomplete_enzyme_complex_off.txt
+*$include ./incomplete_enzyme_complex_off.txt
 
-* Turn off some secretion and reactions
-* Valid turnoffs
-v.fx('RXN-LACPYRt_c_m_FWD-SPONT') = 0;
-v.fx('RXN-LACPYRt_c_m_REV-SPONT') = 0;
-v.fx('RXN-EX_tre_e_FWD-SPONT') = 0 * %nscale%;
-v.fx('RXN-EX_pyr_e_FWD-SPONT') = 0 * %nscale%;
+* force relative abundances of proteins to match kapp calculations
+* If needed, could also try forcing PROWASTE to match, since it's off by default
+$setGlobal prosynSlackAllow 1e4 * %nscale%
+* minProsynSlack = 1 if you want to minimize deviations from the measured proteome before finding the highest yields, 
+** 0 otherwise
+$setGlobal minProsynSlack 1
+*Parameters
+*prosyn_for_kapps(j)
+*$include "%model_root_path%parameterization/kapp/datasets/Rabinowitz2023_batchGlc_using_MFA_and_scRBA_methods/min_flux_violation/test.prosyn_frac_unscaled.txt"
+*$include "%model_root_path%parameterization/kapp/datasets/Rabinowitz2023_batchGlc_using_MFA_and_scRBA_methods/min_flux_violation/test.prosyn_unscaled.txt"
+;
+Variables prosynSlackSum, prosynSlackUB(j), prosynSlackLB(j)
+;
+prosynSlackLB.lo(j) = 0; prosynSlackLB.up(j) = inf;
+prosynSlackUB.lo(j) = 0; prosynSlackUB.up(j) = inf;
 
-* Forced turnoffs
-v.fx('RXN-EX_acald_e_FWD-SPONT') = 0 * %nscale%;
-v.fx('RXN-EX_ac_e_FWD-SPONT') = 0 * %nscale%;
-v.fx('RXN-EX_lac__D_e_FWD-SPONT') = 0 * %nscale%;
+$setGlobal biom_id_default 'BIOSYN-BIODILAERO'
+$setGlobal mu_0 0.38
+* force relative abundances of proteins to match kapp calculations
+*Equations proSynKapp(j); proSynKapp(j)$(prosyn_for_kapps(j) > 0).. v(j) - prosynSlackLB(j) + prosynSlackUB(j) =e= v('%biom_id_default%') * prosyn_for_kapps(j) / (%mu_0%);
+*Equations proSynKapp(j); proSynKapp(j)$(prosyn_for_kapps(j) > 0).. v(j) - prosynSlackLB(j) + prosynSlackUB(j) =e= v('%biom_id_default%') * prosyn_for_kapps(j) / (%mu_0% * %nscale%);
+*Equations proSynKappUB(j); proSynKappUB(j)$(prosyn_for_kapps(j) > 0).. v(j) - prosynSlackUB(j) =l= v('%biom_id_default%') * prosyn_for_kapps(j) / %mu_0%;
+*Equations proSynKappLB(j); proSynKappLB(j)$(prosyn_for_kapps(j) > 0).. v(j) + prosynSlackLB(j) =g= v('%biom_id_default%') * prosyn_for_kapps(j) / %mu_0%;
+*Equations proSynKappUB(j); proSynKappUB(j)$(prosyn_for_kapps(j) > 0).. v(j) - prosynSlackUB(j) =l= v('BIOSYN-PROTTOBIO') * prosyn_for_kapps(j);
+*Equations proSynKappLB(j); proSynKappLB(j)$(prosyn_for_kapps(j) > 0).. v(j) + prosynSlackLB(j) =g= v('BIOSYN-PROTTOBIO') * prosyn_for_kapps(j);
+Equation PSS; PSS.. prosynSlackSum =e= sum(j, prosynSlackLB(j) + prosynSlackUB(j));
 
-* Reactions turned off due to regulation
-* Ethanol-acetaldehyde shuttle only active under anaerobic condition (pmid:10940011)
-v.fx('RXN-ALCD2i2_m_FWD-YMR083W') = 0 * %nscale%;
-v.fx('RXN-ALCD2i2_m_FWD-YGL256W') = 0 * %nscale%;
-* Ethanol utilization enzyme expression is repressed under glucose-utilizing condition ()
-v.fx('RXN-ALCD2i1_c_FWD-YMR303C') = 0 * %nscale%;
+* kapp updates
+$setGlobal default_kapp 35984.09696387159 
+parameters kapp_backup(j)
+$include %model_root_path%parameterization/kapp/datasets/Shen2024_batchGlc_with_MFA/kapps_RBA.txt
+;
 
-* Disable these pathways that draw massive flux away from the TCA cycle in pFBA.
-* This pathway carrying large flux seems unrealistic
-* Disable formate dehydrogenase (still allow equivalent of 1% glucose uptake by value in case formate balance is required for growth)
-v.up('RXN-FDH_c_FWD-YOR388C') = 0.01 * %vglc% * %nscale%;
-* Disable GABA shunt (still allow equivalent of 1% glucose uptake by value in case succinate balance is required for growth)
-v.up('RXN-ABTA_c_FWD-YGR019W') = 0.01 * %vglc% * %nscale%;
-* Disable glyoxylate shunt (still allow equivalent of 1% glucose uptake by value in case succinate balance is required for growth)
-v.up('RXN-ICL_1_c_FWD-YER065C') = 0.01 * %vglc% * %nscale%;
-* Totally unrelated reactions that form transhydrogenase cycle
-v.fx('RXN-4ABTORy_c_FWD-YMR110C') = 0 * %nscale%;
-v.fx('RXN-4ABTORy_c_REV-YMR110C') = 0 * %nscale%;
-v.fx('RXN-4ABTORx_c_FWD-YMR110C') = 0 * %nscale%;
-* Disable FADH2 transport across mitochondrial membrane. Enable this creating fumarate-succinate
-* shuttle that enables proton gradient generation
-v.fx('RXN-FADH2t_c_m_FWD-YIL134W') = 0 * %nscale%;
-* Disable ICDHy_c
-v.fx('RXN-ICDHy_c_FWD-YLR174W') = 0 * %nscale%;
-v.fx('RXN-ICDHy_c_REV-YLR174W') = 0 * %nscale%;
-* Disable RXN-GLYCDy_c_FWD-YOR120W. This pathway is a short way to produce NADPH when glucose is abundant. Activation is dubious.
-v.fx('RXN-GLYCDy_c_FWD-YOR120W') = 0 * %nscale%;
-* Disable glycolysis bypass via methylglyoxal (disable lactate transport to mito)
-v.fx('RXN-LACtps_m_FWD-SPONT') = 0 * %nscale%;
-* Limit GLK1 expression
-v.up('PROSYN-YCL040W') = (0.0001 / 57.79957) * %mu% * %nscale%;
+* kapp(j)$(kapp(j) eq 0) = 339;
+* kapp(j)$(kapp(j) eq 0) = 0;
+* kapp(j)$(kapp(j) eq 0) = 1e11;
 
-* Turn off alternative unparameterized pathways (which is cheaper to operate since unparameterized pathways used median kapp)
-v.fx('RXN-G3PAT_l_FWD-YKR067W_l') = 0 * %nscale%;
-v.fx('RXN-AGPAT_l_FWD-YKR089C') = 0 * %nscale%;
-v.fx('RXN-AGPAT_l_FWD-YOR081C') = 0 * %nscale%;
-v.fx('RXN-AGPAT_l_FWD-YDL052C') = 0 * %nscale%;
-v.fx('RXN-PAP_vm_FWD-YDR284C') = 0 * %nscale%;
-v.fx('RXN-PAP_gm_FWD-YDR503C') = 0 * %nscale%;
-v.fx('RXN-DHAPAT_rm_FWD-YBL011W') = 0 * %nscale%;
-v.fx('RXN-DHAPAT_rm_FWD-YKR067W_rm') = 0 * %nscale%;
-v.fx('RXN-DHAPAT_l_FWD-YKR067W_l') = 0 * %nscale%;
-v.fx('RXN-G3PD1i_m_FWD-YOL059W_m') = 0 * %nscale%;
+* kapp set to RT maximum, rounded down
+*kapp('RXN-FRUtps_e_FWD-YOL156W') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YEL069C') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YDR342C') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YNR072W') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YDR343C') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YJR158W') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YHR092C') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YDR345C') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YJL214W') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YMR011W') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YHR094C') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YHR096C') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YFL011W') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YJL219W') = 5611787.457;
+*kapp('RXN-FRUtps_e_FWD-YDL245C') = 5611787.457;
+
+* set kapps of rxns if needed
+set kapps_to_update(j)
+/
+'RXN-FECRq6_m_FWD-FECRq6CPLX'
+'RXN-SUCR_e_FWD-YIL162W'
+'RXN-lumpFACS180_c_FWD-FAS12'
+'RXN-C4STMO2_c_FWD-YGR060W'
+'RXN-ACOADS160_rm_FWD-YGL055W'
+'RXN-SQLEy_r_FWD-YGR175C'
+'RXN-3OACE220_rm_FWD-YCR034W'
+'RXN-3HACD220_rm_FWD-YJL097W'
+'RXN-C3STDH2_c_FWD-YGL001C'
+'RXN-3OACR200_rm_FWD-YBR159W'
+'RXN-3OACR220_rm_FWD-YBR159W'
+'RXN-C3STKR1_c_FWD-YLR100W'
+'RXN-LNSTLS_c_FWD-YHR072W'
+'RXN-SQLS_c_FWD-YHR190W'
+'RXN-3HACD200_rm_FWD-YJL097W'
+'RXN-C4STMO3_c_FWD-YGR060W'
+'RXN-GMPS2_c_FWD-YMR217W'
+'RXN-NDPK8_c_FWD-YKL067W'
+'RXN-C4STMO1_c_FWD-YGR060W'
+'RXN-3OACE200_rm_FWD-YLR372W'
+'RXN-C3STDH1_c_FWD-YGL001C'
+'RXN-3HACD240_rm_FWD-YJL097W'
+'RXN-C3STKR2_c_FWD-YLR100W'
+'RXN-C4STMO4_c_FWD-YGR060W'
+'RXN-ECOAR220_rm_FWD-YDL015C'
+'RXN-C14STR_c_FWD-YNL280C'
+'RXN-ECOAR200_rm_FWD-YDL015C'
+'RXN-3OACR240_rm_FWD-YBR159W'
+'RXN-ECOAR240_rm_FWD-YDL015C'
+'RXN-LNS14DMy_c_FWD-ERG11NCP1'
+'RXN-FRUtps_e_FWD-YDR342C'
+'RXN-FRUtps_e_FWD-YDR345C'
+'RXN-FRUtps_e_FWD-YHR092C'
+'RXN-FRUtps_e_FWD-YHR094C'
+'RXN-FRUtps_e_FWD-YMR011W'
+'RXN-HEX7_c_FWD-YGL253W'
+'RXN-HEX7_c_FWD-YLR446W'
+'RXN-HEX7_c_FWD-YFR053C'
+/
+;
+
+file log /''/;
+
+* set kapp to default if not found, and to value from end of kapp calculations (i.e., min (isozyme kapps, default kapp)) otherwise
+loop(kapps_to_update(j),
+	if (kapp(j) eq 0,
+		if (kapp_backup(j) eq 0,
+			kapp(j) = %default_kapp%;
+		else
+			kapp(j) = kapp_backup(j);
+			put log; put j.tl/; putclose;
+			);
+		);
+	);

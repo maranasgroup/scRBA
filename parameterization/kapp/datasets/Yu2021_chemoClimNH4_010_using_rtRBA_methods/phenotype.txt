@@ -1,0 +1,279 @@
+* Note: If infeasible, relax constraints and parameters by up to 10%. Change GAM to 36.7 (compared to 84 of aerobic)
+* Growth rate
+$setGlobal mu 0.1
+v.fx('BIOSYN-BIODILNOGAM') = %mu% * %nscale%;
+
+* NGAM and GAM
+v.lo('RXN-ATPM_c_FWD-SPONT') = (1 + 36.7*%mu%) * %nscale%;
+
+* Ribosome efficiency
+$setGlobal kribonuc 13.2*3600
+$setGlobal kribomito 13.2*3600
+
+* Enforce part of proteome allocate to non-modeled protein
+$setGlobal nonmodeled_proteome_allocation 0.3148
+
+$setGlobal venzSlackAllow 0
+
+* Carbohydrate, RNA, and protein fraction constraints
+* C-lim protein fraction
+v.fx('BIOSYN-PROTTOBIO') = %mu% * (36.94 + 34.22*%mu%) / 100 * %nscale%;
+* N-lim protein fraction
+* v.fx('BIOSYN-PROTTOBIO') = %mu% * (10.57 + 108.56*%mu%) / 100 * %nscale%;
+
+* RNA fraction for both C-lim and N-lim
+v.lo('BIOSYN-RNATOBIO') = %mu% * (3.79 + 13.88*%mu%) / 100 * %nscale%;
+v.up('BIOSYN-RNATOBIO') = %mu% * (3.79 + 13.88*%mu%) / 100 * %nscale%;
+
+* Substrate and oxygenation
+v.up('RXN-EX_glc__D_e_REV-SPONT') = 1.14 * 1.1 * %nscale%;
+v.fx('RXN-EX_glc__D_e_FWD-SPONT') = 0 * %nscale%;
+
+v.fx('RXN-EX_nh4_e_REV-SPONT') = 2.12 * %nscale%;
+v.fx('RXN-EX_nh4_e_FWD-SPONT') = 0 * %nscale%;
+
+v.up('RXN-EX_o2_e_REV-SPONT') = 2.34 * 1.1 * %nscale%;
+v.fx('RXN-EX_o2_e_FWD-SPONT') = 0 * %nscale%;
+
+v.fx('RXN-EX_lac__D_e_FWD-SPONT') = 0;
+
+* Secretions
+v.lo('RXN-EX_co2_e_FWD-SPONT') = 1.99 * %nscale%;
+v.fx('RXN-EX_co2_e_REV-SPONT') = 0 * %nscale%;
+
+* Disable these pathways that draw massive flux away from the TCA cycle in pFBA.
+* This pathway carrying large flux seems unrealistic
+* Disable formate dehydrogenase (still allow equivalent of 1% glucose uptake by value in case formate balance is required for growth)
+v.up('RXN-FDH_c_FWD-YOR388C') = 0.01 * 1.14 * %nscale%;
+* Disable GABA shunt (still allow equivalent of 1% glucose uptake by value in case succinate balance is required for growth)
+v.up('RXN-ABTA_c_FWD-YGR019W') = 0.01 * 1.14 * %nscale%;
+* Totally unrelated reactions that form transhydrogenase cycle
+v.fx('RXN-4ABTORy_c_FWD-YMR110C') = 0 * %nscale%;
+v.fx('RXN-4ABTORy_c_REV-YMR110C') = 0 * %nscale%;
+v.fx('RXN-4ABTORx_c_FWD-YMR110C') = 0 * %nscale%;
+* Disable FADH2 transport across mitochondrial membrane. Enable this creating fumarate-succinate
+* shuttle that enables proton gradient generation
+v.fx('RXN-FADH2t_c_m_FWD-YIL134W') = 0 * %nscale%;
+
+* allowing blocked PROSYN rxn to be ignored
+*prosynSlackUB.up('YLR303W') = 1;
+*prosynSlackLB.up('YLR303W') = 1;
+
+* like in original scRBA version, ribosome subunits don't need to match experimental levels. Only measured subunits should be uncommented.
+prosynSlackUB.up('YBL072C')=1e6; prosynSlackLB.up('YBL072C')=1e6;
+prosynSlackUB.up('YBL087C')=1e6; prosynSlackLB.up('YBL087C')=1e6;
+prosynSlackUB.up('YBL092W')=1e6; prosynSlackLB.up('YBL092W')=1e6;
+prosynSlackUB.up('YBR031W')=1e6; prosynSlackLB.up('YBR031W')=1e6;
+prosynSlackUB.up('YBR084C-A')=1e6; prosynSlackLB.up('YBR084C-A')=1e6;
+prosynSlackUB.up('YBR191W')=1e6; prosynSlackLB.up('YBR191W')=1e6;
+prosynSlackUB.up('YDL075W')=1e6; prosynSlackLB.up('YDL075W')=1e6;
+prosynSlackUB.up('YDL081C')=1e6; prosynSlackLB.up('YDL081C')=1e6;
+prosynSlackUB.up('YDL130W')=1e6; prosynSlackLB.up('YDL130W')=1e6;
+prosynSlackUB.up('YDL191W')=1e6; prosynSlackLB.up('YDL191W')=1e6;
+prosynSlackUB.up('YDR025W')=1e6; prosynSlackLB.up('YDR025W')=1e6;
+prosynSlackUB.up('YDR064W')=1e6; prosynSlackLB.up('YDR064W')=1e6;
+prosynSlackUB.up('YDR382W')=1e6; prosynSlackLB.up('YDR382W')=1e6;
+prosynSlackUB.up('YEL054C')=1e6; prosynSlackLB.up('YEL054C')=1e6;
+prosynSlackUB.up('YER074W')=1e6; prosynSlackLB.up('YER074W')=1e6;
+prosynSlackUB.up('YGL030W')=1e6; prosynSlackLB.up('YGL030W')=1e6;
+prosynSlackUB.up('YGL031C')=1e6; prosynSlackLB.up('YGL031C')=1e6;
+prosynSlackUB.up('YGL076C')=1e6; prosynSlackLB.up('YGL076C')=1e6;
+prosynSlackUB.up('YGL103W')=1e6; prosynSlackLB.up('YGL103W')=1e6;
+prosynSlackUB.up('YGL123W')=1e6; prosynSlackLB.up('YGL123W')=1e6;
+prosynSlackUB.up('YGL189C')=1e6; prosynSlackLB.up('YGL189C')=1e6;
+prosynSlackUB.up('YGR118W')=1e6; prosynSlackLB.up('YGR118W')=1e6;
+prosynSlackUB.up('YGR214W')=1e6; prosynSlackLB.up('YGR214W')=1e6;
+prosynSlackUB.up('YHL015W')=1e6; prosynSlackLB.up('YHL015W')=1e6;
+prosynSlackUB.up('YHL033C')=1e6; prosynSlackLB.up('YHL033C')=1e6;
+prosynSlackUB.up('YHR010W')=1e6; prosynSlackLB.up('YHR010W')=1e6;
+prosynSlackUB.up('YIL133C')=1e6; prosynSlackLB.up('YIL133C')=1e6;
+prosynSlackUB.up('YJL190C')=1e6; prosynSlackLB.up('YJL190C')=1e6;
+prosynSlackUB.up('YJR123W')=1e6; prosynSlackLB.up('YJR123W')=1e6;
+prosynSlackUB.up('YKL006W')=1e6; prosynSlackLB.up('YKL006W')=1e6;
+prosynSlackUB.up('YKL156W')=1e6; prosynSlackLB.up('YKL156W')=1e6;
+prosynSlackUB.up('YKL180W')=1e6; prosynSlackLB.up('YKL180W')=1e6;
+prosynSlackUB.up('YKR057W')=1e6; prosynSlackLB.up('YKR057W')=1e6;
+prosynSlackUB.up('YLR029C')=1e6; prosynSlackLB.up('YLR029C')=1e6;
+prosynSlackUB.up('YLR061W')=1e6; prosynSlackLB.up('YLR061W')=1e6;
+prosynSlackUB.up('YLR075W')=1e6; prosynSlackLB.up('YLR075W')=1e6;
+prosynSlackUB.up('YLR167W')=1e6; prosynSlackLB.up('YLR167W')=1e6;
+prosynSlackUB.up('YLR185W')=1e6; prosynSlackLB.up('YLR185W')=1e6;
+prosynSlackUB.up('YLR325C')=1e6; prosynSlackLB.up('YLR325C')=1e6;
+prosynSlackUB.up('YLR340W')=1e6; prosynSlackLB.up('YLR340W')=1e6;
+prosynSlackUB.up('YLR344W')=1e6; prosynSlackLB.up('YLR344W')=1e6;
+prosynSlackUB.up('YLR388W')=1e6; prosynSlackLB.up('YLR388W')=1e6;
+prosynSlackUB.up('YLR441C')=1e6; prosynSlackLB.up('YLR441C')=1e6;
+prosynSlackUB.up('YML024W')=1e6; prosynSlackLB.up('YML024W')=1e6;
+prosynSlackUB.up('YML073C')=1e6; prosynSlackLB.up('YML073C')=1e6;
+prosynSlackUB.up('YMR116C')=1e6; prosynSlackLB.up('YMR116C')=1e6;
+prosynSlackUB.up('YMR143W')=1e6; prosynSlackLB.up('YMR143W')=1e6;
+prosynSlackUB.up('YMR242C')=1e6; prosynSlackLB.up('YMR242C')=1e6;
+prosynSlackUB.up('YNL178W')=1e6; prosynSlackLB.up('YNL178W')=1e6;
+prosynSlackUB.up('YOL039W')=1e6; prosynSlackLB.up('YOL039W')=1e6;
+prosynSlackUB.up('YOL040C')=1e6; prosynSlackLB.up('YOL040C')=1e6;
+prosynSlackUB.up('YOL120C')=1e6; prosynSlackLB.up('YOL120C')=1e6;
+prosynSlackUB.up('YOL121C')=1e6; prosynSlackLB.up('YOL121C')=1e6;
+prosynSlackUB.up('YOL127W')=1e6; prosynSlackLB.up('YOL127W')=1e6;
+prosynSlackUB.up('YOR063W')=1e6; prosynSlackLB.up('YOR063W')=1e6;
+prosynSlackUB.up('YOR096W')=1e6; prosynSlackLB.up('YOR096W')=1e6;
+prosynSlackUB.up('YOR369C')=1e6; prosynSlackLB.up('YOR369C')=1e6;
+prosynSlackUB.up('YPL081W')=1e6; prosynSlackLB.up('YPL081W')=1e6;
+prosynSlackUB.up('YPL131W')=1e6; prosynSlackLB.up('YPL131W')=1e6;
+prosynSlackUB.up('YPL143W')=1e6; prosynSlackLB.up('YPL143W')=1e6;
+prosynSlackUB.up('YPR102C')=1e6; prosynSlackLB.up('YPR102C')=1e6;
+
+* all ribosome subunits (for reference only)
+*prosynSlackUB.up('Q0140')=1e6; prosynSlackLB.up('Q0140')=1e6;
+*prosynSlackUB.up('YBL038W')=1e6; prosynSlackLB.up('YBL038W')=1e6;
+*prosynSlackUB.up('YBL072C')=1e6; prosynSlackLB.up('YBL072C')=1e6;
+*prosynSlackUB.up('YBL087C')=1e6; prosynSlackLB.up('YBL087C')=1e6;
+*prosynSlackUB.up('YBL090W')=1e6; prosynSlackLB.up('YBL090W')=1e6;
+*prosynSlackUB.up('YBL092W')=1e6; prosynSlackLB.up('YBL092W')=1e6;
+*prosynSlackUB.up('YBR031W')=1e6; prosynSlackLB.up('YBR031W')=1e6;
+*prosynSlackUB.up('YBR084C-A')=1e6; prosynSlackLB.up('YBR084C-A')=1e6;
+*prosynSlackUB.up('YBR122C')=1e6; prosynSlackLB.up('YBR122C')=1e6;
+*prosynSlackUB.up('YBR146W')=1e6; prosynSlackLB.up('YBR146W')=1e6;
+*prosynSlackUB.up('YBR191W')=1e6; prosynSlackLB.up('YBR191W')=1e6;
+*prosynSlackUB.up('YBR251W')=1e6; prosynSlackLB.up('YBR251W')=1e6;
+*prosynSlackUB.up('YBR268W')=1e6; prosynSlackLB.up('YBR268W')=1e6;
+*prosynSlackUB.up('YBR282W')=1e6; prosynSlackLB.up('YBR282W')=1e6;
+*prosynSlackUB.up('YCR003W')=1e6; prosynSlackLB.up('YCR003W')=1e6;
+*prosynSlackUB.up('YCR031C')=1e6; prosynSlackLB.up('YCR031C')=1e6;
+*prosynSlackUB.up('YCR046C')=1e6; prosynSlackLB.up('YCR046C')=1e6;
+*prosynSlackUB.up('YCR071C')=1e6; prosynSlackLB.up('YCR071C')=1e6;
+*prosynSlackUB.up('YDL045W-A')=1e6; prosynSlackLB.up('YDL045W-A')=1e6;
+*prosynSlackUB.up('YDL075W')=1e6; prosynSlackLB.up('YDL075W')=1e6;
+*prosynSlackUB.up('YDL081C')=1e6; prosynSlackLB.up('YDL081C')=1e6;
+*prosynSlackUB.up('YDL082W')=1e6; prosynSlackLB.up('YDL082W')=1e6;
+*prosynSlackUB.up('YDL130W')=1e6; prosynSlackLB.up('YDL130W')=1e6;
+*prosynSlackUB.up('YDL184C')=1e6; prosynSlackLB.up('YDL184C')=1e6;
+*prosynSlackUB.up('YDL191W')=1e6; prosynSlackLB.up('YDL191W')=1e6;
+*prosynSlackUB.up('YDL202W')=1e6; prosynSlackLB.up('YDL202W')=1e6;
+*prosynSlackUB.up('YDR025W')=1e6; prosynSlackLB.up('YDR025W')=1e6;
+*prosynSlackUB.up('YDR036C')=1e6; prosynSlackLB.up('YDR036C')=1e6;
+*prosynSlackUB.up('YDR041W')=1e6; prosynSlackLB.up('YDR041W')=1e6;
+*prosynSlackUB.up('YDR064W')=1e6; prosynSlackLB.up('YDR064W')=1e6;
+*prosynSlackUB.up('YDR115W')=1e6; prosynSlackLB.up('YDR115W')=1e6;
+*prosynSlackUB.up('YDR116C')=1e6; prosynSlackLB.up('YDR116C')=1e6;
+*prosynSlackUB.up('YDR175C')=1e6; prosynSlackLB.up('YDR175C')=1e6;
+*prosynSlackUB.up('YDR237W')=1e6; prosynSlackLB.up('YDR237W')=1e6;
+*prosynSlackUB.up('YDR296W')=1e6; prosynSlackLB.up('YDR296W')=1e6;
+*prosynSlackUB.up('YDR322W')=1e6; prosynSlackLB.up('YDR322W')=1e6;
+*prosynSlackUB.up('YDR337W')=1e6; prosynSlackLB.up('YDR337W')=1e6;
+*prosynSlackUB.up('YDR347W')=1e6; prosynSlackLB.up('YDR347W')=1e6;
+*prosynSlackUB.up('YDR382W')=1e6; prosynSlackLB.up('YDR382W')=1e6;
+*prosynSlackUB.up('YDR405W')=1e6; prosynSlackLB.up('YDR405W')=1e6;
+*prosynSlackUB.up('YDR450W')=1e6; prosynSlackLB.up('YDR450W')=1e6;
+*prosynSlackUB.up('YDR462W')=1e6; prosynSlackLB.up('YDR462W')=1e6;
+*prosynSlackUB.up('YDR494W')=1e6; prosynSlackLB.up('YDR494W')=1e6;
+*prosynSlackUB.up('YEL050C')=1e6; prosynSlackLB.up('YEL050C')=1e6;
+*prosynSlackUB.up('YEL054C')=1e6; prosynSlackLB.up('YEL054C')=1e6;
+*prosynSlackUB.up('YER050C')=1e6; prosynSlackLB.up('YER050C')=1e6;
+*prosynSlackUB.up('YER056C-A')=1e6; prosynSlackLB.up('YER056C-A')=1e6;
+*prosynSlackUB.up('YER074W')=1e6; prosynSlackLB.up('YER074W')=1e6;
+*prosynSlackUB.up('YFR032C-A')=1e6; prosynSlackLB.up('YFR032C-A')=1e6;
+*prosynSlackUB.up('YGL030W')=1e6; prosynSlackLB.up('YGL030W')=1e6;
+*prosynSlackUB.up('YGL031C')=1e6; prosynSlackLB.up('YGL031C')=1e6;
+*prosynSlackUB.up('YGL068W')=1e6; prosynSlackLB.up('YGL068W')=1e6;
+*prosynSlackUB.up('YGL076C')=1e6; prosynSlackLB.up('YGL076C')=1e6;
+*prosynSlackUB.up('YGL103W')=1e6; prosynSlackLB.up('YGL103W')=1e6;
+*prosynSlackUB.up('YGL123W')=1e6; prosynSlackLB.up('YGL123W')=1e6;
+*prosynSlackUB.up('YGL129C')=1e6; prosynSlackLB.up('YGL129C')=1e6;
+*prosynSlackUB.up('YGL147C')=1e6; prosynSlackLB.up('YGL147C')=1e6;
+*prosynSlackUB.up('YGL189C')=1e6; prosynSlackLB.up('YGL189C')=1e6;
+*prosynSlackUB.up('YGR027C')=1e6; prosynSlackLB.up('YGR027C')=1e6;
+*prosynSlackUB.up('YGR076C')=1e6; prosynSlackLB.up('YGR076C')=1e6;
+*prosynSlackUB.up('YGR084C')=1e6; prosynSlackLB.up('YGR084C')=1e6;
+*prosynSlackUB.up('YGR118W')=1e6; prosynSlackLB.up('YGR118W')=1e6;
+*prosynSlackUB.up('YGR165W')=1e6; prosynSlackLB.up('YGR165W')=1e6;
+*prosynSlackUB.up('YGR214W')=1e6; prosynSlackLB.up('YGR214W')=1e6;
+*prosynSlackUB.up('YGR215W')=1e6; prosynSlackLB.up('YGR215W')=1e6;
+*prosynSlackUB.up('YGR220C')=1e6; prosynSlackLB.up('YGR220C')=1e6;
+*prosynSlackUB.up('YHL004W')=1e6; prosynSlackLB.up('YHL004W')=1e6;
+*prosynSlackUB.up('YHL015W')=1e6; prosynSlackLB.up('YHL015W')=1e6;
+*prosynSlackUB.up('YHL033C')=1e6; prosynSlackLB.up('YHL033C')=1e6;
+*prosynSlackUB.up('YHR010W')=1e6; prosynSlackLB.up('YHR010W')=1e6;
+*prosynSlackUB.up('YHR059W')=1e6; prosynSlackLB.up('YHR059W')=1e6;
+*prosynSlackUB.up('YHR147C')=1e6; prosynSlackLB.up('YHR147C')=1e6;
+*prosynSlackUB.up('YIL133C')=1e6; prosynSlackLB.up('YIL133C')=1e6;
+*prosynSlackUB.up('YIL148W')=1e6; prosynSlackLB.up('YIL148W')=1e6;
+*prosynSlackUB.up('YJL096W')=1e6; prosynSlackLB.up('YJL096W')=1e6;
+*prosynSlackUB.up('YJL189W')=1e6; prosynSlackLB.up('YJL189W')=1e6;
+*prosynSlackUB.up('YJL190C')=1e6; prosynSlackLB.up('YJL190C')=1e6;
+*prosynSlackUB.up('YJR101W')=1e6; prosynSlackLB.up('YJR101W')=1e6;
+*prosynSlackUB.up('YJR113C')=1e6; prosynSlackLB.up('YJR113C')=1e6;
+*prosynSlackUB.up('YJR123W')=1e6; prosynSlackLB.up('YJR123W')=1e6;
+*prosynSlackUB.up('YJR145C')=1e6; prosynSlackLB.up('YJR145C')=1e6;
+*prosynSlackUB.up('YKL003C')=1e6; prosynSlackLB.up('YKL003C')=1e6;
+*prosynSlackUB.up('YKL006W')=1e6; prosynSlackLB.up('YKL006W')=1e6;
+*prosynSlackUB.up('YKL138C')=1e6; prosynSlackLB.up('YKL138C')=1e6;
+*prosynSlackUB.up('YKL156W')=1e6; prosynSlackLB.up('YKL156W')=1e6;
+*prosynSlackUB.up('YKL167C')=1e6; prosynSlackLB.up('YKL167C')=1e6;
+*prosynSlackUB.up('YKL170W')=1e6; prosynSlackLB.up('YKL170W')=1e6;
+*prosynSlackUB.up('YKL180W')=1e6; prosynSlackLB.up('YKL180W')=1e6;
+*prosynSlackUB.up('YKR006C')=1e6; prosynSlackLB.up('YKR006C')=1e6;
+*prosynSlackUB.up('YKR057W')=1e6; prosynSlackLB.up('YKR057W')=1e6;
+*prosynSlackUB.up('YKR085C')=1e6; prosynSlackLB.up('YKR085C')=1e6;
+*prosynSlackUB.up('YLR029C')=1e6; prosynSlackLB.up('YLR029C')=1e6;
+*prosynSlackUB.up('YLR061W')=1e6; prosynSlackLB.up('YLR061W')=1e6;
+*prosynSlackUB.up('YLR075W')=1e6; prosynSlackLB.up('YLR075W')=1e6;
+*prosynSlackUB.up('YLR167W')=1e6; prosynSlackLB.up('YLR167W')=1e6;
+*prosynSlackUB.up('YLR185W')=1e6; prosynSlackLB.up('YLR185W')=1e6;
+*prosynSlackUB.up('YLR287C-A')=1e6; prosynSlackLB.up('YLR287C-A')=1e6;
+*prosynSlackUB.up('YLR312W-A')=1e6; prosynSlackLB.up('YLR312W-A')=1e6;
+*prosynSlackUB.up('YLR325C')=1e6; prosynSlackLB.up('YLR325C')=1e6;
+*prosynSlackUB.up('YLR340W')=1e6; prosynSlackLB.up('YLR340W')=1e6;
+*prosynSlackUB.up('YLR344W')=1e6; prosynSlackLB.up('YLR344W')=1e6;
+*prosynSlackUB.up('YLR388W')=1e6; prosynSlackLB.up('YLR388W')=1e6;
+*prosynSlackUB.up('YLR439W')=1e6; prosynSlackLB.up('YLR439W')=1e6;
+*prosynSlackUB.up('YLR441C')=1e6; prosynSlackLB.up('YLR441C')=1e6;
+*prosynSlackUB.up('YML009C')=1e6; prosynSlackLB.up('YML009C')=1e6;
+*prosynSlackUB.up('YML024W')=1e6; prosynSlackLB.up('YML024W')=1e6;
+*prosynSlackUB.up('YML025C')=1e6; prosynSlackLB.up('YML025C')=1e6;
+*prosynSlackUB.up('YML073C')=1e6; prosynSlackLB.up('YML073C')=1e6;
+*prosynSlackUB.up('YMR024W')=1e6; prosynSlackLB.up('YMR024W')=1e6;
+*prosynSlackUB.up('YMR116C')=1e6; prosynSlackLB.up('YMR116C')=1e6;
+*prosynSlackUB.up('YMR143W')=1e6; prosynSlackLB.up('YMR143W')=1e6;
+*prosynSlackUB.up('YMR158W')=1e6; prosynSlackLB.up('YMR158W')=1e6;
+*prosynSlackUB.up('YMR188C')=1e6; prosynSlackLB.up('YMR188C')=1e6;
+*prosynSlackUB.up('YMR193W')=1e6; prosynSlackLB.up('YMR193W')=1e6;
+*prosynSlackUB.up('YMR194W')=1e6; prosynSlackLB.up('YMR194W')=1e6;
+*prosynSlackUB.up('YMR225C')=1e6; prosynSlackLB.up('YMR225C')=1e6;
+*prosynSlackUB.up('YMR242C')=1e6; prosynSlackLB.up('YMR242C')=1e6;
+*prosynSlackUB.up('YMR286W')=1e6; prosynSlackLB.up('YMR286W')=1e6;
+*prosynSlackUB.up('YNL005C')=1e6; prosynSlackLB.up('YNL005C')=1e6;
+*prosynSlackUB.up('YNL081C')=1e6; prosynSlackLB.up('YNL081C')=1e6;
+*prosynSlackUB.up('YNL137C')=1e6; prosynSlackLB.up('YNL137C')=1e6;
+*prosynSlackUB.up('YNL162W')=1e6; prosynSlackLB.up('YNL162W')=1e6;
+*prosynSlackUB.up('YNL177C')=1e6; prosynSlackLB.up('YNL177C')=1e6;
+*prosynSlackUB.up('YNL178W')=1e6; prosynSlackLB.up('YNL178W')=1e6;
+*prosynSlackUB.up('YNL185C')=1e6; prosynSlackLB.up('YNL185C')=1e6;
+*prosynSlackUB.up('YNL252C')=1e6; prosynSlackLB.up('YNL252C')=1e6;
+*prosynSlackUB.up('YNL284C')=1e6; prosynSlackLB.up('YNL284C')=1e6;
+*prosynSlackUB.up('YNL306W')=1e6; prosynSlackLB.up('YNL306W')=1e6;
+*prosynSlackUB.up('YNR022C')=1e6; prosynSlackLB.up('YNR022C')=1e6;
+*prosynSlackUB.up('YOL039W')=1e6; prosynSlackLB.up('YOL039W')=1e6;
+*prosynSlackUB.up('YOL040C')=1e6; prosynSlackLB.up('YOL040C')=1e6;
+*prosynSlackUB.up('YOL120C')=1e6; prosynSlackLB.up('YOL120C')=1e6;
+*prosynSlackUB.up('YOL121C')=1e6; prosynSlackLB.up('YOL121C')=1e6;
+*prosynSlackUB.up('YOL127W')=1e6; prosynSlackLB.up('YOL127W')=1e6;
+*prosynSlackUB.up('YOR063W')=1e6; prosynSlackLB.up('YOR063W')=1e6;
+*prosynSlackUB.up('YOR096W')=1e6; prosynSlackLB.up('YOR096W')=1e6;
+*prosynSlackUB.up('YOR150W')=1e6; prosynSlackLB.up('YOR150W')=1e6;
+*prosynSlackUB.up('YOR158W')=1e6; prosynSlackLB.up('YOR158W')=1e6;
+*prosynSlackUB.up('YOR167C')=1e6; prosynSlackLB.up('YOR167C')=1e6;
+*prosynSlackUB.up('YOR293W')=1e6; prosynSlackLB.up('YOR293W')=1e6;
+*prosynSlackUB.up('YOR369C')=1e6; prosynSlackLB.up('YOR369C')=1e6;
+*prosynSlackUB.up('YPL013C')=1e6; prosynSlackLB.up('YPL013C')=1e6;
+*prosynSlackUB.up('YPL081W')=1e6; prosynSlackLB.up('YPL081W')=1e6;
+*prosynSlackUB.up('YPL090C')=1e6; prosynSlackLB.up('YPL090C')=1e6;
+*prosynSlackUB.up('YPL118W')=1e6; prosynSlackLB.up('YPL118W')=1e6;
+*prosynSlackUB.up('YPL131W')=1e6; prosynSlackLB.up('YPL131W')=1e6;
+*prosynSlackUB.up('YPL143W')=1e6; prosynSlackLB.up('YPL143W')=1e6;
+*prosynSlackUB.up('YPL173W')=1e6; prosynSlackLB.up('YPL173W')=1e6;
+*prosynSlackUB.up('YPL183W-A')=1e6; prosynSlackLB.up('YPL183W-A')=1e6;
+*prosynSlackUB.up('YPL220W')=1e6; prosynSlackLB.up('YPL220W')=1e6;
+*prosynSlackUB.up('YPR043W')=1e6; prosynSlackLB.up('YPR043W')=1e6;
+*prosynSlackUB.up('YPR100W')=1e6; prosynSlackLB.up('YPR100W')=1e6;
+*prosynSlackUB.up('YPR102C')=1e6; prosynSlackLB.up('YPR102C')=1e6;
+*prosynSlackUB.up('YPR166C')=1e6; prosynSlackLB.up('YPR166C')=1e6;

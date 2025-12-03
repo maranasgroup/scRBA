@@ -1,0 +1,4 @@
+"prosynSlackSum"	 7.73668364534E+01
+"fluxSlackSum"	 1.09517486567E+02
+"fluxSum_j_NP"	 6.59470342567E+02
+"fluxSum"	 1.07056786344E+03

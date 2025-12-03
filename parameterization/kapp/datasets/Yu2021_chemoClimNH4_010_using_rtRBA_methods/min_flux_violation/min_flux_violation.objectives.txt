@@ -1,0 +1,3 @@
+prosynSlackSum	 7.51632020454E+05
+inactiveFluxSum	 9.02341796798E-01
+fluxSum	 1.28517898050E+02
