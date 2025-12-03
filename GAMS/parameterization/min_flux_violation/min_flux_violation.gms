@@ -1,142 +1,177 @@
 *** Minimize violation of fluxes that are zero due to non-production of enzymes ***
-*       Author: Hoang Dinh
+*       Authors: (v1) Hoang Dinh, (v2) Eric Mooney
 ***********************************************************************************
-
 $INLINECOM /*  */
-$include "./min_flux_violation_GAMS_settings.txt"
-$setGlobal nscale 1000
 
-options
-	LP = soplex /*Solver selection*/
-	limrow = 1000000 /*number of equations listed, 0 is suppresed*/
-	limcol = 1000000 /*number of variables listed, 0 is suppresed*/
-	iterlim = 1000000 /*iteration limit of solver, for LP it is number of simplex pivots*/
-	decimals = 8 /*decimal places for display statement*/
-	reslim = 1000000 /*wall-clock time limit for solver in seconds*/
-	sysout = on /*solver status file report option*/
-	solprint = on /*solution printing option*/
-        
+* define current gms file for use in other files
+$setGlobal gms %system.FN%
+* ignore constraints requiring production of measured but unused proteins from kapp calculations
+$setGlobal ignore_measured_unused_constraints 1
+$setGlobal ignore_kapps 1
+
+$include ../paths.txt
+* slacks turned off by default, 
+* 	but included to account for measurement errors when needed
+$setGlobal prosynSlackAllow 0
+* small value needed to ensure sequential problems aren't infeasible due to rounding errors
+$setGlobal epsilon 1e-6 
+
+$include "./min_flux_violation_GAMS_settings.txt"
+* important to avoid errors when reading defaults file
+$offInline
+
+$include %model_root_path%GAMS/defaults.gms
+v.up(j)$prowaste(j) = %vmax% * %nscale%;
 Sets
-i
-$include "%species_path%"
-j
-$include "%rxns_path%"
-rxns_enzsyn(j)
-$include "%rxns_enzsyn_path%"
-rxns_enzload(j)
-$include "%rxns_enzload_path%"
-nuc_translation(j)
-$include "%nuc_trans_path%"
-mito_translation(j)
-$include "%mito_trans_path%"
-uptake(j) /*list of uptake so that all of them are properly turned off*/
-$include "%uptake_path%"
-media(j) /*list of allowable uptake based on simulated media conditions*/
-$include "%media_path%"
-rxns_inactive(j)
-$include "%rxns_inactive_path%"
-prodata_set(j)
-$include "%proteome_data_set_path%"
+rxns_with_no_prodata(j) "enzymatic rxns without proteomics data for all their enz subunits"
+$include "%rxns_with_no_prodata_path%"
+rxns_metab(j)
+$include "%rxns_metab_path%"
+unlimited_slack(pro) "proteins allowed to have unlimited slack."
 ;
+*As in scRBA and rtRBA, allow slack to be used freely for ribosome subunits, to account for missing subunit paralogs or ambiguous stoichiometry.
+unlimited_slack(pro)$sum(r,pro_ribo(r,pro)) = yes;
 
 Parameters
-S(i,j)
-$include "%sij_path%"
-NAA(j)
-$include "%prolen_path%"
-pro_val(j)
-$include "%proteome_data_path%"
+v_exp_pro(pro)
+$include "%v_exp_pro_path%"
+v_exp_lb(sm_j)
+$include "%v_exp_lb_path%"
+v_exp_ub(sm_j)
+$include "%v_exp_ub_path%"
 ;
 
+* slacks for allowing fluxes to deviate from measured values when necessary
 Variables
-z, v(j), venzSlack
+prosynSlackSum, fluxSum_j_NP, fluxSum, fluxSlack, s_v_exp_lb(sm_j), s_v_exp_ub(sm_j), prosynSlackLB(pro), prosynSlackUB(pro)
 ;
-venzSlack.lo = 0; venzSlack.up = %venzSlackAllow%;
+prosynSlackLB.lo(pro) = 0; prosynSlackLB.up(pro) = %prosynSlackAllow%;
+prosynSlackUB.lo(pro) = 0; prosynSlackUB.up(pro) = %prosynSlackAllow%;
+prosynSlackLB.up(pro)$unlimited_slack(pro) = 0.3;
+prosynSlackUB.up(pro)$unlimited_slack(pro) = inf;
+* 2e3 to allow changes in either direction
+s_v_exp_lb.lo(sm_j) = 0; s_v_exp_lb.up(sm_j) = 2 * %vmax% * %nscale%;
+s_v_exp_ub.lo(sm_j) = 0; s_v_exp_ub.up(sm_j) = 2 * %vmax% * %nscale%;
 
-*** SET FLUX LOWER AND UPPER BOUNDS ***
-v.lo(j) = 0; v.up(j) = 1e4 * %nscale%;
-
-* Disable enzyme synthesis and enzyme load network
-v.fx(j)$rxns_enzsyn(j) = 0;
-v.fx(j)$rxns_enzload(j) = 0;
-
-* Media
-v.up(j)$uptake(j) = 0;
-v.up(j)$media(j) = 1e4 * %nscale%;
-
-* Turning off all versions of biomass dilution reaction
-* You need to turn on the respective version corresponding to your growth condition
-v.fx('BIOSYN-COFACTORANAEROBIC') = 0; v.fx('BIOSYN-compCERANAEROBIC') = 0;
-v.fx('BIOSYN-BIODILNOGAM') = 0; v.fx('BIOSYN-BIODILAERO') = 0; v.fx('BIOSYN-BIODILBATCHANAERO') = 0;
-v.fx('BIOSYN-BIODILCHEMOANAERO') = 0; v.fx('BIOSYN-BIODILSTARVE') = 0;
-
-* Growth rate, substrate and oxygenation, and secretions
-$include "%phenotype_path%"
-
-* Carbohydrate, RNA, and protein fraction constraints
-* C-lim protein fraction
-*v.fx('BIOSYN-PROTTOBIO') = %mu% * (36.94 + 34.22*%mu%) / 100 * %nscale%;
-* N-lim protein fraction
-*v.fx('BIOSYN-PROTTOBIO') = %mu% * (10.57 + 108.56*%mu%) / 100 * %nscale%;
-* RNA fraction for both C-lim and N-lim
-*v.fx('BIOSYN-RNATOBIO') = %mu% * (3.79 + 13.88*%mu%) / 100 * %nscale%;
-
-* Proteome allocation for purposes other than metabolism and ribosome
-* Clim
-*v.up('BIOSYN-PROTMODELED') = (1 - %nonmodeled_proteome_allocation%) * %mu% * (36.94 + 34.22*%mu%) / 100 * %nscale%;
-* Nlim
-*v.up('BIOSYN-PROTMODELED') = (1 - %nonmodeled_proteome_allocation%) * %mu% * (10.57 + 108.56*%mu%) / 100 * %nscale%;
-
-* Additional constraints
-*v.fx('RXN-EX_pyr_e_FWD-SPONT') = 0;
-*v.fx('RXN-EX_btd_e_FWD-SPONT') = 0;
-
-*** EQUATION DEFINITIONS ***
 Equations
-Obj, Stoic, RiboCapacityNuc, RiboCapacityMito, ProData, Nonmodel
+ProsynSlacks, Obj1, Obj2, Obj3, sm_LB_exp, sm_UB_exp, fluxSlackBounds
 ;
+ProsynSlacks(pro)$(v_exp_pro(pro) gt 0).. sum(j$pro_prosyn(pro,j),v(j)) =e= v_exp_pro(pro) * (1 - prosynSlackLB(pro) + prosynSlackUB(pro)) * %nscale%;
+Obj1..				prosynSlackSum =e= sum(pro, prosynSlackLB(pro) + prosynSlackUB(pro));
+Obj2..				fluxSum_j_NP =e= sum(j$rxns_with_no_prodata(j), v(j));
+Obj3..				fluxSum =e= sum(j$rxns_metab(j), v(j));
+* sm upper and lower bounds for fluxes (if data available); slacks included in case necessary
+sm_LB_exp(sm_j)$v_exp_lb(sm_j).. sum(j,dir(sm_j,j)*v(j)) =g= (v_exp_lb(sm_j) * %nscale%) - s_v_exp_lb(sm_j);
+sm_UB_exp(sm_j)$v_exp_ub(sm_j).. sum(j,dir(sm_j,j)*v(j)) =l= (v_exp_ub(sm_j) * %nscale%) + s_v_exp_ub(sm_j);
+fluxSlackBounds..		fluxSlack =e= sum(sm_j, s_v_exp_lb(sm_j) + s_v_exp_ub(sm_j));
 
-Obj..				z =e= sum(j$rxns_inactive(j), v(j));
-*Obj..				z =e= venzSlack;
-Stoic(i)..			sum(j, S(i,j)*v(j)) =e= 0;
-RiboCapacityMito.. 		v('RIBOSYN-ribomito') * %kribomito% =g= %mu% * sum(j$mito_translation(j), NAA(j) * v(j));
-RiboCapacityNuc.. 		v('RIBOSYN-ribonuc') * %kribonuc% =g= %mu% * sum(j$nuc_translation(j), NAA(j) * v(j));
-ProData(j)$prodata_set(j)..	v(j) =e= pro_val(j) * (1 - venzSlack);
-Nonmodel..			v('BIOSYN-PROTMODELED') =l= (1 - %nonmodeled_proteome_allocation%) * v('BIOSYN-PROTTOBIO');
+* minimize disagreement with proteomics data, while allowing some where needed (e.g., measurement errors)
+model minProSlack /all/;
+minProSlack.optfile = 1;
+Solve minProSlack using lp minimizing prosynSlackSum;
+if (minProSlack.modelStat ne 1, abort.noError "no optimal solution found";);
 
-*** BUILD OPTIMIZATION MODEL ***
-Model rba
-/Obj, Stoic, RiboCapacityNuc, RiboCapacityMito, ProData, Nonmodel
-/;
-rba.optfile = 1;
+prosynSlackSum.up = prosynSlackSum.l + %epsilon%;
+* minimize disagreements with flux data
+Model minFluxDeviations /all/;
+minFluxDeviations.optfile = 1;
+Solve minFluxDeviations using lp minimizing fluxSlack;
+if (minFluxDeviations.modelStat ne 1, abort.noError "no optimal solution found";);
+fluxSlack.up = fluxSlack.l + (1e-7 + %epsilon%);
 
-*** SOLVE ***
-Solve rba using lp minimizing z;
+* minimize fluxes w/o proteomics data, to reduce reliance on rxns whose proteins aren't made
+Model min_j_NP /all/;
+min_j_NP.optfile = 1;
+Solve min_j_NP using lp minimizing fluxSum_j_NP;
+if (min_j_NP.modelStat ne 1, abort.noError "no optimal solution found";);
+* force rxns that were turned off to stay off
+v.fx(j)$(rxns_with_no_prodata(j) and (v.l(j) eq 0)) = 0;
 
-file ff /min_flux_violation.modelStat.txt/;
-put ff;
-put rba.modelStat/;
-putclose ff;
+fluxSum_j_NP.up = fluxSum_j_NP.l + (1e-4);
 
-file ff2 /min_flux_violation.flux_gamsscaled.txt/;
-put ff2;
+* minimize total flux sum, to satisfy parsimony assumption
+Model minFlux /all/;
+minFlux.optfile = 1;
+Solve minFlux using lp minimizing fluxSum;
+
+ff.nr = 2; put ff; ff.pc=6;
+put minFlux.modelStat/;
+putclose;
+
+file ff2 /%system.FN%.objectives.txt/;
+ff2.nr = 2; put ff2; ff2.pc=6;
+put 'prosynSlackSum',prosynSlackSum.l:0:11/;
+put 'fluxSlackSum',(fluxSlack.l/%nscale%):0:11/;
+put 'fluxSum_j_NP',(fluxSum_j_NP.l/%nscale%):0:11/;
+put 'fluxSum',(fluxSum.l/%nscale%):0:11/;
+putclose;
+
+file ff3 /%system.FN%.flux_gamsscaled.txt/;
+ff3.nr = 2; put ff3;
 loop(j,
-	if ( (v.l(j) gt 1e-12),
-		put j.tl:0, system.tab, 'v', system.tab, v.l(j):0:15/;
-	);
+    if ( (v.l(j) gt %vmin%),
+        put j.tl:0, system.tab, 'v', system.tab, v.l(j):0:15/;
+    );
 );
-putclose ff2;
+putclose;
 
-file ff3 /min_flux_violation.flux_essential_inactive_rxns_gamsscaled.txt/;
-put ff3;
-loop(j$rxns_inactive(j),
-	if ( (v.l(j) gt 1e-12),
-		put j.tl:0, system.tab, 'v', system.tab, v.l(j):0:15/;
-	);
+file ff3a /%system.FN%.flux_unscaled.txt/;
+ff3a.nr = 2; put ff3a;
+loop(j,
+    if ( (v.l(j) gt %vmin%),
+        put j.tl:0, system.tab, 'v', system.tab, (v.l(j)/%nscale%):0:15/;
+    );
 );
-putclose ff3;
+putclose;
 
-file ff4 /min_flux_violation.venzSlack.txt/;
-put ff4;
-put venzSlack.l:0:11/;
-putclose ff4;
+file ff4 /%system.FN%.flux_essential_with_no_prodata_gamsscaled.txt/;
+file ff4c /%system.FN%.rxns_essential_with_no_prodata_gamsscaled.txt/;
+ff4.nr = 2; put ff4;
+ff4c.nr = 2; put ff4c;
+put ff4c '/'/;
+loop(j$rxns_with_no_prodata(j),
+    if ( (v.l(j) gt %vmin%),
+        put ff4 j.tl:0, system.tab, 'v', system.tab, v.l(j):0:15/ ff4c "'" j.tl:0 "'" system.tab v.l(j):0:15/;
+    );
+);
+put ff4c '/';
+putclose ff4 ff4c;
+
+file ff4a /%system.FN%.flux_essential_with_no_prodata_unscaled.txt/;
+ff4a.nr = 2; put ff4a;
+loop(j$rxns_with_no_prodata(j),
+    if ( (v.l(j) gt %vmin%),
+        put j.tl:0, system.tab, 'v', system.tab, (v.l(j)/%nscale%):0:15/;
+    );
+);
+putclose;
+
+file ff4b /%system.FN%.rxns_nonessential_with_no_prodata.txt/;
+ff4b.nr = 2; put ff4b;
+put '/'/;
+loop(j$(rxns_with_no_prodata(j)),
+    if ( (v.l(j) le %vmin%),
+        put j.tl:0/;
+    );
+);
+put '/'/;
+putclose;
+
+file ff6 /%system.FN%.s_v_exp.txt/;
+ff6.nr = 2; ff6.pc=6; put ff6;
+loop(sm_j,
+    if ( (s_v_exp_lb.l(sm_j) gt %vmin%) or (s_v_exp_ub.l(sm_j) gt %vmin%),
+        put sm_j.tl:0, s_v_exp_lb.l(sm_j):0:15, s_v_exp_ub.l(sm_j):0:15/;
+    );
+);
+putclose;
+
+file ff7 /%system.FN%.prosynSlack.txt/;
+ff7.nr = 2; put ff7;
+put 'index', system.tab, 'prosynSlack(% higher/lower than measured value)'/; 
+loop(pro,
+    if ( prosynSlackUB.l(pro) > %vmin% or prosynSlackLB.l(pro) > %vmin%,
+        put pro.tl:0, system.tab, (100*prosynSlackUB.l(pro)-100*prosynSlackLB.l(pro)):0:15/;
+    );
+);
+putclose;

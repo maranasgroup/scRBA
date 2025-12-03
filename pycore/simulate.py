@@ -17,6 +17,12 @@ def get_GAMS_modelStat(filepath='./runRBA.modelStat.txt'):
         
     return stat
 
+# check if model ran successfully; if not, stop
+def stop_if_run_failed(filepath='./runRBA.modelStat.txt'):
+    stat = get_GAMS_modelStat(filepath)
+    if stat != 'optimal':
+        raise ValueError('optimal solution not found')
+
 class RBA_result:
     def __init__(self, biom_id, growth_rate='', raw_flux='', metabolic_flux='',
                  ribo_capacity_usage=0, proteome_capacity_usage=0,
@@ -35,7 +41,7 @@ class RBA_result:
         self.biom_id = biom_id
         self.warning = warning
         
-    def load_raw_flux(self, filepath='./runRBA.flux.txt'):
+    def load_raw_flux(self, filepath='./runRBA.flux.txt',nscale=1):
         with open(filepath) as f:
             text = f.read().split('\n')
         text = [i for i in text if i != '']
@@ -46,14 +52,15 @@ class RBA_result:
                 r,v = i.split('\t')
             else:
                 r,_,v = i.split('\t')
-            fluxdict[r] = float(v)
+            fluxdict[r] = float(v)/nscale
         self.raw_flux = fluxdict
         try:
             self.growth_rate = fluxdict[self.biom_id]
         except:
             if self.warning:
+                print('Is 2-column format used? ' + str(self.twocol_format))
                 print(self.biom_id + ' is not found in raw flux. No growth rate assigned')
-        
+    
     def calculate_metabolic_flux(self):
         from utils import extract_details_from_rxnid
         metfluxdict = dict()
@@ -73,7 +80,7 @@ class RBA_result:
         
     def calculate_ribo_capacity_usage(self):
         try:
-            rrna_cap = 0.8 * self.raw_flux['BIOSYN-RNA']
+            rrna_cap = 0.8 * self.raw_flux['BIOSYN-RNA'] # Multiply max of total RNA production by fraction of RNA that's rRNA
             try:
                 rrna_unused = self.raw_flux['BIOSYN-RNA7']
             except:
@@ -103,7 +110,7 @@ class RBA_result:
             
         protfluxdict = dict()
         for k,v in self.raw_flux.items():
-            if k[:7] == 'PROSYN-':
+            if k[:7] == 'PROSYN-': # If the string begins with PROSYN-...
                 prot_id = k[7:]
                 mw = self.protein_mw[prot_id]
                 if '_' in prot_id:
@@ -159,10 +166,41 @@ class RBA_result:
         for k,v in resdict.items():
             self.__setattr__(k,v)
             
-    def make_escher_csv(self, filepath):
+    def make_escher_csv(self, filepath, RBA_rxns_to_include=[],RBA_regex_to_include=[]):
+        """Make a CSV file that can be read by Escher for visualization.
+
+        To include RBA rxns, either add their IDs to RBA_rxns_to_include or add a regular expression to RBA_regex_to_include."""
         import csv
+        from utils import extract_details_from_rxnid
+        raw_fluxes_not_checked = set(self.raw_flux.keys())
+        GSM_RBA_rxn_pairs = dict()
+        # in the future, convert the portion below to a JSON file made upon building the model, and load it here
+        for rxn in self.raw_flux.keys():
+            if '-' in rxn:
+                tag,rxn_base_id,rxn_dir,rxn_id = extract_details_from_rxnid(rxn)
+                if tag in ['RXN','RXNADD']:
+                    if rxn_base_id in GSM_RBA_rxn_pairs.keys():
+                        GSM_RBA_rxn_pairs[rxn_base_id].append(rxn)
+                    else:
+                        GSM_RBA_rxn_pairs[rxn_base_id] = [rxn]
         with open(filepath, 'w') as f:
             fcsv = csv.writer(f, delimiter=',')
             fcsv.writerow(['Rxn', 'Flux'])
             for rxn,val in self.metabolic_flux.items():
                 fcsv.writerow([rxn, val])
+                # Remove the rxn from the raw_fluxes_not_checked list
+                for r in GSM_RBA_rxn_pairs[rxn]:
+                    raw_fluxes_not_checked.discard(r)
+            for rxn in RBA_rxns_to_include:
+                if rxn in raw_fluxes_not_checked:
+                    fcsv.writerow([rxn, self.raw_flux[rxn]])
+                    raw_fluxes_not_checked.discard(rxn)
+            # Add all RBA rxns that match the regex
+            if len(RBA_regex_to_include) > 0:
+                import re
+                # filter out the  RBA rxns that match the regex
+                for rxn in raw_fluxes_not_checked:
+                    for regex in RBA_regex_to_include:
+                        if re.match(regex, rxn):
+                            fcsv.writerow([rxn, self.raw_flux[rxn]])
+            

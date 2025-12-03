@@ -1,0 +1,6 @@
+
+$include ../../input/phenotype_common.txt
+$setGlobal max_allowed_mito_proteome_allo_fraction 1
+v.up('RXNADD-2PHETOH1_FWD-SPONT') = 1e3 * %nscale%;
+v.up('RXNADD-2PHETOH2_FWD-SPONT') = 1e3 * %nscale%;
+v.up('RXNADD-2PHETOH3_FWD-SPONT') = 1e3 * %nscale%;

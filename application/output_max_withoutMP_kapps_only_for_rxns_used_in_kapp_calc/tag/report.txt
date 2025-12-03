@@ -1,0 +1,5 @@
+stat	optimal
+vCarbonSources	-2.201133727157571
+carbonSlack	0
+vprod	0.125284854783982
+yield	0.2604287965364203
